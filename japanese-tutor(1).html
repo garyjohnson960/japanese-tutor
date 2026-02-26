@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>日本語 Voice Tutor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;600&family=Lato:wght@300;400;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: 'Lato', sans-serif;
+      background: linear-gradient(160deg, #0f0a05 0%, #1a0f08 40%, #0d1a12 100%);
+      color: #f0e6d3;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(232,168,124,0.3); border-radius: 2px; }
+
+    @keyframes pulse-ring { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.15);opacity:0.7} }
+    @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .float-anim { animation: float 3s ease-in-out infinite; }
+    .msg-enter { animation: fadeIn 0.3s ease forwards; }
+    .speaking-bar { display: inline-block; width: 3px; border-radius: 2px; background: #e8a87c; animation: pulse-ring 0.8s ease-in-out infinite; }
+
+    /* Header */
+    #header {
+      padding: 0.85rem 1.2rem;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(0,0,0,0.25);
+      backdrop-filter: blur(10px);
+      flex-shrink: 0;
+      z-index: 50;
+    }
+    .header-title { font-family: 'Noto Serif JP', serif; font-size: 1.3rem; font-weight: 600; background: linear-gradient(135deg,#e8a87c,#f0c896); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .header-sub { font-size: 0.65rem; color: rgba(240,230,211,0.4); letter-spacing: 0.15em; text-transform: uppercase; margin-left: 0.6rem; }
+    .stats-pill { font-size: 0.7rem; color: rgba(240,230,211,0.45); background: rgba(255,255,255,0.04); padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08); }
+
+    /* Tabs */
+    #tabs { display: flex; border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
+    .tab-btn {
+      flex: 1; padding: 0.7rem 0.3rem; font-size: 0.7rem; letter-spacing: 0.04em;
+      text-transform: uppercase; font-weight: 700; background: transparent;
+      border: none; border-bottom: 2px solid transparent; cursor: pointer;
+      color: rgba(240,230,211,0.35); transition: all 0.2s; font-family: 'Lato', sans-serif;
+    }
+    .tab-btn.active { color: #e8a87c; border-bottom-color: #e8a87c; }
+
+    /* Tab content */
+    .tab-content { display: none; flex: 1; overflow-y: auto; flex-direction: column; }
+    .tab-content.active { display: flex; }
+
+    /* Chat */
+    #chat-tab { flex-direction: column; }
+    #messages {
+      flex: 1; overflow-y: auto; padding: 1.2rem 1rem;
+      display: flex; flex-direction: column;
+      max-width: 720px; width: 100%; margin: 0 auto;
+    }
+    .msg-wrap { display: flex; margin-bottom: 0.85rem; }
+    .msg-wrap.user { justify-content: flex-end; }
+    .msg-wrap.ai { justify-content: flex-start; }
+    .msg-sender { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; color: #e8a87c; font-family: 'Noto Serif JP', serif; margin-bottom: 3px; }
+    .bubble {
+      max-width: 78%; padding: 0.75rem 1rem;
+      border-radius: 18px; font-family: 'Noto Serif JP', serif;
+      font-size: 0.97rem; line-height: 1.7; cursor: pointer;
+    }
+    .bubble.user { background: linear-gradient(135deg,#e8a87c,#d4845a); color: #1a1008; }
+    .bubble.ai { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #f0e6d3; }
+    .translation { font-size: 0.8rem; font-family: 'Lato', sans-serif; font-style: italic; color: rgba(240,230,211,0.55); margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.12); display: none; }
+    .translation.user-t { color: rgba(0,0,0,0.55); }
+    .tap-hint { font-size: 0.65rem; color: rgba(232,168,124,0.45); text-align: center; margin-top: 3px; font-family: 'Lato', sans-serif; }
+
+    .typing-dots { display: flex; gap: 5px; align-items: center; padding: 0.75rem 1rem; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #e8a87c; opacity: 0.6; animation: pulse-ring 1.2s ease-in-out infinite; }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+
+    #empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem; }
+    .start-btn { background: linear-gradient(135deg,#e8a87c,#d4845a); color: #1a0f08; border: none; border-radius: 30px; padding: 0.75rem 2rem; font-size: 0.85rem; font-weight: 700; cursor: pointer; letter-spacing: 0.05em; box-shadow: 0 4px 20px rgba(232,168,124,0.3); font-family: 'Lato', sans-serif; margin-top: 0.5rem; }
+
+    #session-bar { padding: 0.4rem 0.75rem; background: rgba(255,255,255,0.03); font-size: 0.7rem; color: rgba(240,230,211,0.4); display: none; gap: 1rem; flex-wrap: wrap; flex-shrink: 0; max-width: 720px; width: 100%; margin: 0 auto; border-radius: 10px; }
+    #session-bar.visible { display: flex; }
+
+    #input-area {
+      padding: 0.6rem 1rem 0.8rem;
+      flex-shrink: 0;
+      max-width: 720px; width: 100%; margin: 0 auto;
+    }
+    #input-box {
+      display: flex; gap: 0.5rem; align-items: flex-end;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px; padding: 0.6rem 0.7rem;
+    }
+    #chat-input {
+      flex: 1; background: transparent; border: none; color: #f0e6d3;
+      font-size: 0.97rem; font-family: 'Noto Serif JP', serif;
+      resize: none; line-height: 1.6; max-height: 100px; outline: none;
+    }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%; border: none;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; cursor: pointer; flex-shrink: 0; transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #mic-btn { background: transparent; border: 2px solid rgba(255,255,255,0.15); color: #f0e6d3; }
+    #mic-btn.listening { border-color: #e8a87c; background: rgba(232,168,124,0.2); animation: pulse-ring 1s ease-in-out infinite; }
+    #send-btn { background: rgba(255,255,255,0.08); color: #f0e6d3; border: none; font-size: 1rem; }
+    #send-btn.active { background: linear-gradient(135deg,#e8a87c,#d4845a); color: #1a0f08; }
+    #input-hint { text-align: center; font-size: 0.65rem; color: rgba(240,230,211,0.2); margin-top: 4px; }
+
+    /* Vocab tab */
+    #vocab-tab { overflow-y: auto; }
+    .vocab-inner { max-width: 720px; width: 100%; margin: 0 auto; padding: 1.2rem 1rem; }
+
+    .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 1.1rem; margin-bottom: 1.2rem; }
+    .card-title { font-family: 'Noto Serif JP', serif; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: #e8a87c; margin-bottom: 0.9rem; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem; margin-bottom: 0.55rem; }
+    .form-group label { font-size: 0.65rem; color: rgba(240,230,211,0.4); display: block; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .form-input, .form-select {
+      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 9px; padding: 0.55rem 0.7rem; color: #f0e6d3;
+      font-size: 0.88rem; font-family: 'Noto Serif JP', serif; outline: none;
+      -webkit-appearance: none; appearance: none;
+    }
+    .form-select { cursor: pointer; }
+    .form-select option { background: #1a0f08; }
+    .form-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .msg-ok { font-size: 0.73rem; color: #64c878; margin-bottom: 0.4rem; }
+    .msg-err { font-size: 0.73rem; color: #e87c7c; margin-bottom: 0.4rem; }
+    .primary-btn {
+      width: 100%; background: linear-gradient(135deg,#e8a87c,#d4845a);
+      color: #1a0f08; border: none; border-radius: 10px;
+      padding: 0.6rem; font-size: 0.82rem; font-weight: 700;
+      cursor: pointer; font-family: 'Lato', sans-serif; margin-top: 0.2rem;
+    }
+
+    .csv-drop {
+      border: 2px dashed rgba(232,168,124,0.2); border-radius: 14px;
+      padding: 1.1rem; text-align: center; cursor: pointer;
+      margin-bottom: 1.2rem; transition: all 0.2s;
+    }
+    .csv-drop:hover, .csv-drop.over { border-color: #e8a87c; background: rgba(232,168,124,0.05); }
+    .csv-drop p { font-size: 0.78rem; color: rgba(240,230,211,0.5); }
+    .csv-drop small { font-size: 0.65rem; color: rgba(240,230,211,0.25); }
+
+    .section-title {
+      font-family: 'Noto Serif JP', serif; font-size: 0.75rem;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      margin-bottom: 0.65rem; display: flex; align-items: center; gap: 0.45rem;
+    }
+    .dot-known { width: 8px; height: 8px; border-radius: 50%; background: #64c878; flex-shrink: 0; }
+    .dot-learning { width: 8px; height: 8px; border-radius: 50%; background: #e8a87c; flex-shrink: 0; }
+
+    .badge-wrap { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.2rem; }
+    .vocab-badge {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 10px; font-size: 0.88rem;
+      font-family: 'Noto Serif JP', serif; color: #f0e6d3;
+      cursor: default; transition: all 0.15s;
+    }
+    .vocab-badge.known { background: rgba(100,200,120,0.12); border: 1px solid rgba(100,200,120,0.3); }
+    .vocab-badge.learning { background: rgba(232,168,124,0.15); border: 1px solid rgba(232,168,124,0.3); }
+    .badge-tag { font-size: 0.6rem; font-family: 'Lato', sans-serif; }
+    .badge-tag.known { color: #64c878; }
+    .badge-tag.learning { color: #e8a87c; }
+    .badge-dot { width: 7px; height: 7px; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+    .badge-dot.known { background: #64c878; }
+    .badge-dot.learning { background: #e8a87c; }
+    .badge-x { font-size: 0.6rem; color: rgba(240,230,211,0.25); cursor: pointer; margin-left: 1px; line-height: 1; }
+    .empty-msg { font-size: 0.78rem; color: rgba(240,230,211,0.3); }
+    .vocab-hint { font-size: 0.68rem; color: rgba(240,230,211,0.2); text-align: center; margin-top: 0.5rem; }
+
+    /* Dictionary tab */
+    #dict-tab { overflow-y: auto; }
+    .dict-inner { max-width: 720px; width: 100%; margin: 0 auto; padding: 1.2rem 1rem; }
+    .dict-hint { font-size: 0.78rem; color: rgba(240,230,211,0.45); text-align: center; margin-bottom: 0.9rem; }
+    #dict-search-row { display: flex; gap: 0.5rem; margin-bottom: 1.2rem; }
+    #dict-input {
+      flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 0.6rem 0.8rem; color: #f0e6d3;
+      font-size: 0.97rem; font-family: 'Noto Serif JP', serif; outline: none;
+    }
+    #dict-btn {
+      background: rgba(255,255,255,0.08); color: #1a0f08; border: none;
+      border-radius: 10px; padding: 0 1.1rem; font-size: 1.1rem; cursor: pointer;
+      font-family: 'Lato', sans-serif; font-weight: 700; transition: all 0.2s;
+      color: #f0e6d3;
+    }
+    #dict-btn.active { background: linear-gradient(135deg,#e8a87c,#d4845a); color: #1a0f08; }
+    .dict-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 1rem; margin-bottom: 0.7rem; animation: fadeIn 0.3s ease forwards; }
+    .dict-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+    .dict-word { font-family: 'Noto Serif JP', serif; font-size: 1.35rem; color: #f0e6d3; }
+    .dict-reading { font-size: 0.82rem; color: rgba(240,230,211,0.45); font-family: 'Lato', sans-serif; margin-left: 0.4rem; }
+    .dict-meaning { font-size: 0.88rem; color: rgba(240,230,211,0.7); margin: 0.25rem 0; }
+    .dict-pos { font-size: 0.62rem; background: rgba(232,168,124,0.15); border: 1px solid rgba(232,168,124,0.25); color: #e8a87c; padding: 2px 8px; border-radius: 20px; font-family: 'Lato', sans-serif; text-transform: uppercase; letter-spacing: 0.08em; display: inline-block; }
+    .dict-add-btns { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .dict-add-btn { border-radius: 20px; padding: 4px 11px; font-size: 0.68rem; cursor: pointer; font-weight: 700; white-space: nowrap; border: none; font-family: 'Lato', sans-serif; }
+    .dict-add-btn.known { background: rgba(100,200,120,0.15); border: 1px solid rgba(100,200,120,0.3); color: #64c878; }
+    .dict-add-btn.learning { background: rgba(232,168,124,0.15); border: 1px solid rgba(232,168,124,0.3); color: #e8a87c; }
+    .dict-in-list { font-size: 0.7rem; color: rgba(100,200,120,0.6); white-space: nowrap; flex-shrink: 0; }
+    .dict-ex-toggle { font-size: 0.7rem; color: rgba(232,168,124,0.5); background: none; border: none; cursor: pointer; padding: 0; margin-top: 0.6rem; font-family: 'Lato', sans-serif; }
+    .dict-examples { margin-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.5rem; display: none; }
+    .dict-examples.open { display: block; }
+    .dict-ex { margin-bottom: 0.4rem; }
+    .dict-ex-jp { font-family: 'Noto Serif JP', serif; font-size: 0.88rem; color: #f0e6d3; }
+    .dict-ex-en { font-size: 0.76rem; color: rgba(240,230,211,0.45); font-style: italic; }
+    .dict-empty { text-align: center; padding: 2rem; color: rgba(240,230,211,0.35); font-size: 0.83rem; }
+    #dict-idle { text-align: center; padding-top: 2rem; }
+    .dict-loading { text-align: center; padding: 2rem; color: rgba(240,230,211,0.4); }
+    .dict-loading-icon { font-size: 1.5rem; margin-bottom: 0.4rem; animation: float 1s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <div style="display:flex;align-items:center">
+    <span class="header-title">日本語</span>
+    <span class="header-sub">Voice Tutor</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:0.5rem">
+    <div id="speaking-indicator" style="display:none;align-items:center;gap:3px">
+      <div class="speaking-bar" style="height:8px;animation-delay:0s"></div>
+      <div class="speaking-bar" style="height:12px;animation-delay:0.15s"></div>
+      <div class="speaking-bar" style="height:16px;animation-delay:0.3s"></div>
+      <div class="speaking-bar" style="height:12px;animation-delay:0.45s"></div>
+    </div>
+    <div class="stats-pill" id="stats-pill">12 known · 3 learning</div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div id="tabs">
+  <button class="tab-btn active" onclick="switchTab('chat')">💬 Chat</button>
+  <button class="tab-btn" onclick="switchTab('vocab')">📚 Vocab</button>
+  <button class="tab-btn" onclick="switchTab('dict')">🔍 Dictionary</button>
+</div>
+
+<!-- ── CHAT TAB ── -->
+<div id="chat-tab" class="tab-content active" style="flex-direction:column;overflow:hidden;">
+  <div id="messages">
+    <div id="empty-state">
+      <div class="float-anim" style="font-size:3.5rem;margin-bottom:0.8rem;filter:drop-shadow(0 0 20px rgba(232,168,124,0.3))">🌸</div>
+      <p style="font-family:'Noto Serif JP',serif;font-size:1.05rem;color:rgba(240,230,211,0.7);margin-bottom:0.4rem">準備ができています</p>
+      <p style="font-size:0.78rem;color:rgba(240,230,211,0.35);margin-bottom:1.5rem">Ready to practice — only using words you know</p>
+      <button class="start-btn" onclick="startConversation()">Start Conversation</button>
+    </div>
+  </div>
+  <div id="session-bar">
+    <span id="stat-turns">🔄 0 exchanges</span>
+    <span id="stat-words">📖 0 known · ✨ 0 reinforcing</span>
+  </div>
+  <div id="input-area">
+    <div id="input-box">
+      <textarea id="chat-input" rows="1" placeholder="日本語で話してください… (or use the mic)" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+      <button class="icon-btn" id="mic-btn" onclick="toggleMic()" title="Tap to speak">🎤</button>
+      <button class="icon-btn" id="send-btn" onclick="sendFromInput()" title="Send">➤</button>
+    </div>
+    <p id="input-hint">Tap mic to start/stop · Tap a message to see translation</p>
+  </div>
+</div>
+
+<!-- ── VOCAB TAB ── -->
+<div id="vocab-tab" class="tab-content">
+  <div class="vocab-inner">
+
+    <!-- Add Word Form -->
+    <div class="card">
+      <div class="card-title">＋ Add a Word</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Japanese *</label>
+          <input class="form-input" id="add-jp" placeholder="たべます" />
+        </div>
+        <div class="form-group">
+          <label>English *</label>
+          <input class="form-input" id="add-en" placeholder="To eat" />
+        </div>
+        <div class="form-group">
+          <label>Reading (optional)</label>
+          <input class="form-input" id="add-read" placeholder="tabemasu" />
+        </div>
+        <div class="form-sub">
+          <div class="form-group">
+            <label>Status</label>
+            <select class="form-select" id="add-status">
+              <option value="known">Known</option>
+              <option value="learning">Learning</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Type</label>
+            <select class="form-select" id="add-type">
+              <option value="vocab">Vocab</option>
+              <option value="grammar">Grammar</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div id="add-err" class="msg-err" style="display:none"></div>
+      <div id="add-ok" class="msg-ok" style="display:none"></div>
+      <button class="primary-btn" onclick="addWord()">Add Word</button>
+    </div>
+
+    <!-- CSV Upload -->
+    <div class="csv-drop" id="csv-drop" onclick="document.getElementById('csv-file').click()" ondragover="csvDragOver(event)" ondragleave="csvDragLeave()" ondrop="csvDrop(event)">
+      <div style="font-size:1.4rem;margin-bottom:0.3rem">📤</div>
+      <p>Import CSV <span style="color:rgba(240,230,211,0.3)">(replaces current list)</span></p>
+      <small>japanese, english, reading, status, type</small>
+      <div id="csv-err" class="msg-err" style="display:none;margin-top:0.4rem"></div>
+      <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleCSVFile(event)" />
+    </div>
+
+    <!-- Known -->
+    <div class="section-title" style="color:#64c878"><span class="dot-known"></span><span id="known-title">Known (0)</span></div>
+    <div class="badge-wrap" id="known-list"></div>
+
+    <!-- Learning -->
+    <div class="section-title" style="color:#e8a87c"><span class="dot-learning"></span><span id="learning-title">Currently Learning (0)</span></div>
+    <div class="badge-wrap" id="learning-list"></div>
+
+    <p class="vocab-hint">Click dot to toggle known ↔ learning · ✕ to remove</p>
+  </div>
+</div>
+
+<!-- ── DICTIONARY TAB ── -->
+<div id="dict-tab" class="tab-content">
+  <div class="dict-inner">
+    <p class="dict-hint">Search English or Japanese · Add results to your vocab list</p>
+    <div id="dict-search-row">
+      <input type="text" id="dict-input" placeholder="e.g.  to run · 走る · how to say I'm hungry…" onkeydown="if(event.key==='Enter')searchDict()" />
+      <button id="dict-btn" onclick="searchDict()">🔍</button>
+    </div>
+    <div id="dict-results">
+      <div id="dict-idle">
+        <div class="float-anim" style="font-size:2.8rem;margin-bottom:0.8rem">📖</div>
+        <p style="font-size:0.83rem;color:rgba(240,230,211,0.35)">Search for any word or phrase</p>
+        <p style="font-size:0.73rem;color:rgba(240,230,211,0.2);margin-top:0.25rem">Results can be added directly to your list</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+
+let vocab = [
+  { japanese:"こんにちは", english:"Hello", reading:"konnichiwa", status:"known", type:"vocab" },
+  { japanese:"ありがとう", english:"Thank you", reading:"arigatou", status:"known", type:"vocab" },
+  { japanese:"はい", english:"Yes", reading:"hai", status:"known", type:"vocab" },
+  { japanese:"いいえ", english:"No", reading:"iie", status:"known", type:"vocab" },
+  { japanese:"わかります", english:"I understand", reading:"wakarimasu", status:"known", type:"vocab" },
+  { japanese:"わかりません", english:"I don't understand", reading:"wakarimasen", status:"known", type:"vocab" },
+  { japanese:"すみません", english:"Excuse me / Sorry", reading:"sumimasen", status:"known", type:"vocab" },
+  { japanese:"おいしい", english:"Delicious", reading:"oishii", status:"known", type:"vocab" },
+  { japanese:"たべます", english:"To eat", reading:"tabemasu", status:"known", type:"vocab" },
+  { japanese:"のみます", english:"To drink", reading:"nomimasu", status:"known", type:"vocab" },
+  { japanese:"〜です", english:"Is / Am / Are (polite)", reading:"desu", status:"known", type:"grammar" },
+  { japanese:"〜ます", english:"Verb polite form", reading:"masu", status:"known", type:"grammar" },
+  { japanese:"すき", english:"Like", reading:"suki", status:"learning", type:"vocab" },
+  { japanese:"きらい", english:"Dislike", reading:"kirai", status:"learning", type:"vocab" },
+  { japanese:"〜が すきです", english:"I like ~", reading:"ga suki desu", status:"learning", type:"grammar" },
+];
+
+let messages = [];
+let turns = 0;
+let recognition = null;
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    const tabs = ['chat','vocab','dict'];
+    b.classList.toggle('active', tabs[i] === name);
+  });
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.getElementById(name + '-tab').classList.add('active');
+  if (name === 'vocab') renderVocab();
+}
+
+// ── System prompt ──────────────────────────────────────────────────────────
+
+function buildSystemPrompt() {
+  const known = vocab.filter(v => v.status === 'known');
+  const learning = vocab.filter(v => v.status === 'learning');
+  const kv = known.filter(v => v.type === 'vocab');
+  const kg = known.filter(v => v.type === 'grammar');
+  const lv = learning.filter(v => v.type === 'vocab');
+  const lg = learning.filter(v => v.type === 'grammar');
+  return `You are a friendly Japanese language tutor having a natural conversation with an early N5-N4 level learner.
+
+CRITICAL RULES:
+1. Respond ONLY in Japanese, using hiragana/katakana/kanji as appropriate for N5-N4 level.
+2. Use ONLY vocabulary and grammar structures from the lists below.
+3. Prioritize KNOWN words. Sprinkle in 1-2 LEARNING words per response.
+4. Keep sentences short and clear. Maximum 2-3 sentences per response.
+5. Be warm, encouraging, and natural.
+6. After your Japanese response, provide an English translation in brackets like: [Translation: ...]
+7. If the learner makes a grammar mistake, gently correct it once.
+
+KNOWN VOCABULARY: ${kv.map(v => `${v.japanese}（${v.reading||v.japanese}）= ${v.english}`).join(', ')}
+KNOWN GRAMMAR: ${kg.map(v => `${v.japanese} = ${v.english}`).join(', ')}
+LEARNING VOCABULARY: ${lv.map(v => `${v.japanese}（${v.reading||v.japanese}）= ${v.english}`).join(', ')}
+LEARNING GRAMMAR: ${lg.map(v => `${v.japanese} = ${v.english}`).join(', ')}
+
+Start with simple greetings and everyday topics. Be encouraging!`;
+}
+
+// ── AI call ────────────────────────────────────────────────────────────────
+
+async function callAI(userText) {
+  messages.push({ role: 'user', content: userText });
+  showTyping();
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: buildSystemPrompt(),
+        messages: messages.map(m => ({ role: m.role, content: m.content }))
+      })
+    });
+    const data = await res.json();
+    const reply = data.content?.map(c => c.text || '').join('') || 'エラーが起きました。';
+    hideTyping();
+    messages.push({ role: 'assistant', content: reply });
+    turns++;
+    renderMessage({ role: 'assistant', content: reply });
+    updateSessionBar();
+    speakJapanese(reply.replace(/\[Translation:.*?\]/s, '').trim());
+  } catch(e) {
+    hideTyping();
+    const err = 'エラーが起きました。[Translation: An error occurred. Please try again.]';
+    messages.push({ role: 'assistant', content: err });
+    renderMessage({ role: 'assistant', content: err });
+  }
+}
+
+// ── Chat UI ────────────────────────────────────────────────────────────────
+
+function startConversation() {
+  document.getElementById('empty-state').style.display = 'none';
+  sendMessage('こんにちは！話しましょう。');
+}
+
+function sendFromInput() {
+  const inp = document.getElementById('chat-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = ''; inp.style.height = '';
+  updateSendBtn('');
+  document.getElementById('empty-state').style.display = 'none';
+  renderMessage({ role: 'user', content: text });
+  callAI(text);
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendFromInput(); }
+}
+
+function sendMessage(text) {
+  document.getElementById('empty-state').style.display = 'none';
+  renderMessage({ role: 'user', content: text });
+  callAI(text);
+}
+
+function renderMessage(msg) {
+  const container = document.getElementById('messages');
+  const isUser = msg.role === 'user';
+  const mainText = msg.content.replace(/\[Translation:[\s\S]*?\]/g, '').trim();
+  const transMatch = msg.content.match(/\[Translation:\s*([\s\S]*?)\]/);
+  const translation = transMatch ? transMatch[1].trim() : null;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-wrap msg-enter ' + (isUser ? 'user' : 'ai');
+
+  const inner = document.createElement('div');
+  inner.style.maxWidth = '80%';
+
+  if (!isUser) {
+    const sender = document.createElement('div');
+    sender.className = 'msg-sender';
+    sender.textContent = '先生';
+    inner.appendChild(sender);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble ' + (isUser ? 'user' : 'ai');
+  bubble.textContent = mainText;
+
+  let transDiv = null;
+  if (translation) {
+    transDiv = document.createElement('div');
+    transDiv.className = 'translation' + (isUser ? ' user-t' : '');
+    transDiv.textContent = translation;
+    bubble.appendChild(transDiv);
+    bubble.addEventListener('click', () => {
+      const open = transDiv.style.display === 'block';
+      transDiv.style.display = open ? 'none' : 'block';
+      hint.textContent = open ? 'tap for translation' : 'hide translation';
+    });
+  }
+
+  inner.appendChild(bubble);
+
+  if (translation) {
+    const hint = document.createElement('div');
+    hint.className = 'tap-hint';
+    hint.textContent = 'tap for translation';
+    inner.appendChild(hint);
+  }
+
+  wrap.appendChild(inner);
+  container.appendChild(wrap);
+  container.scrollTop = container.scrollHeight;
+}
+
+let typingEl = null;
+function showTyping() {
+  const container = document.getElementById('messages');
+  typingEl = document.createElement('div');
+  typingEl.className = 'msg-wrap ai';
+  typingEl.id = 'typing-indicator';
+  typingEl.innerHTML = '<div class="typing-dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+  container.appendChild(typingEl);
+  container.scrollTop = container.scrollHeight;
+}
+function hideTyping() {
+  if (typingEl) { typingEl.remove(); typingEl = null; }
+}
+
+function updateSessionBar() {
+  const bar = document.getElementById('session-bar');
+  bar.classList.add('visible');
+  document.getElementById('stat-turns').textContent = `🔄 ${turns} exchanges`;
+  const kn = vocab.filter(v => v.status === 'known').length;
+  const ln = vocab.filter(v => v.status === 'learning').length;
+  document.getElementById('stat-words').textContent = `📖 ${kn} known · ✨ ${ln} reinforcing`;
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+  updateSendBtn(el.value);
+}
+function updateSendBtn(val) {
+  document.getElementById('send-btn').classList.toggle('active', val.trim().length > 0);
+}
+
+// ── TTS ────────────────────────────────────────────────────────────────────
+
+function speakJapanese(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.lang = 'ja-JP'; utt.rate = 0.85; utt.pitch = 1.05;
+  const voices = window.speechSynthesis.getVoices();
+  const jaVoice = voices.find(v => v.lang.startsWith('ja'));
+  if (jaVoice) utt.voice = jaVoice;
+  const ind = document.getElementById('speaking-indicator');
+  utt.onstart = () => { ind.style.display = 'flex'; };
+  utt.onend = () => { ind.style.display = 'none'; };
+  window.speechSynthesis.speak(utt);
+}
+// Load voices (needed for some browsers)
+window.speechSynthesis.onvoiceschanged = () => {};
+
+// ── STT ────────────────────────────────────────────────────────────────────
+
+let micActive = false;
+
+function showMicError(msg) {
+  const hint = document.getElementById('input-hint');
+  hint.style.color = '#e87c7c';
+  hint.textContent = msg;
+  setTimeout(() => {
+    hint.style.color = '';
+    hint.textContent = 'Tap mic to start/stop · Tap a message to see translation';
+  }, 4000);
+}
+
+async function toggleMic() {
+  if (micActive) {
+    stopListening();
+    return;
+  }
+  await startListening();
+}
+
+async function startListening() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    showMicError('Speech recognition requires Chrome. Try updating Chrome.');
+    return;
+  }
+
+  // Explicitly request mic permission first — forces Chrome to show the dialog
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Stop the stream immediately — we just needed the permission grant
+    stream.getTracks().forEach(t => t.stop());
+  } catch (err) {
+    if (err.name === 'NotAllowedError') {
+      showMicError('Mic blocked. Tap the 🔒 in the address bar and allow microphone.');
+    } else {
+      showMicError('Could not access microphone: ' + err.message);
+    }
+    return;
+  }
+
+  recognition = new SR();
+  recognition.lang = 'ja-JP';
+  recognition.continuous = false;
+  recognition.interimResults = true;
+
+  recognition.onresult = (ev) => {
+    const result = ev.results[ev.results.length - 1];
+    const t = result[0].transcript;
+    if (result.isFinal) {
+      document.getElementById('chat-input').value = '';
+      setMicActive(false);
+      micActive = false;
+      document.getElementById('empty-state').style.display = 'none';
+      renderMessage({ role: 'user', content: t });
+      callAI(t);
+    } else {
+      // Show interim transcript in input box
+      document.getElementById('chat-input').value = t;
+    }
+  };
+
+  recognition.onerror = (ev) => {
+    setMicActive(false);
+    micActive = false;
+    if (ev.error === 'not-allowed') {
+      showMicError('Mic blocked. Tap 🔒 in address bar → allow microphone.');
+    } else if (ev.error === 'no-speech') {
+      showMicError('No speech detected. Try again.');
+    } else {
+      showMicError('Mic error: ' + ev.error);
+    }
+  };
+
+  recognition.onend = () => {
+    setMicActive(false);
+    micActive = false;
+  };
+
+  try {
+    recognition.start();
+    setMicActive(true);
+    micActive = true;
+  } catch(e) {
+    showMicError('Could not start microphone: ' + e.message);
+  }
+}
+
+function stopListening() {
+  if (recognition) {
+    try { recognition.stop(); } catch(e) {}
+    recognition = null;
+  }
+  setMicActive(false);
+  micActive = false;
+}
+
+function setMicActive(active) {
+  const btn = document.getElementById('mic-btn');
+  btn.classList.toggle('listening', active);
+  btn.textContent = active ? '⏹' : '🎤';
+}
+
+// ── Stats pill ─────────────────────────────────────────────────────────────
+
+function updateStatsPill() {
+  const kn = vocab.filter(v => v.status === 'known').length;
+  const ln = vocab.filter(v => v.status === 'learning').length;
+  document.getElementById('stats-pill').textContent = `${kn} known · ${ln} learning`;
+}
+
+// ── Vocab management ───────────────────────────────────────────────────────
+
+function renderVocab() {
+  const kl = document.getElementById('known-list');
+  const ll = document.getElementById('learning-list');
+  kl.innerHTML = ''; ll.innerHTML = '';
+  const known = vocab.filter(v => v.status === 'known');
+  const learning = vocab.filter(v => v.status === 'learning');
+  document.getElementById('known-title').textContent = `Known (${known.length})`;
+  document.getElementById('learning-title').textContent = `Currently Learning (${learning.length})`;
+  if (!known.length) kl.innerHTML = '<span class="empty-msg">No known words yet.</span>';
+  if (!learning.length) ll.innerHTML = '<span class="empty-msg">No learning words yet.</span>';
+  known.forEach(item => kl.appendChild(makeBadge(item)));
+  learning.forEach(item => ll.appendChild(makeBadge(item)));
+  updateStatsPill();
+}
+
+function makeBadge(item) {
+  const div = document.createElement('div');
+  div.className = 'vocab-badge ' + item.status;
+  div.title = (item.reading ? item.reading + ' · ' : '') + item.english;
+
+  const jp = document.createElement('span');
+  jp.textContent = item.japanese;
+  div.appendChild(jp);
+
+  const tag = document.createElement('span');
+  tag.className = 'badge-tag ' + item.status;
+  tag.textContent = item.type === 'grammar' ? '文法' : '語彙';
+  div.appendChild(tag);
+
+  const dot = document.createElement('span');
+  dot.className = 'badge-dot ' + item.status;
+  dot.title = 'Toggle known / learning';
+  dot.onclick = () => { toggleStatus(item.japanese); renderVocab(); };
+  div.appendChild(dot);
+
+  const x = document.createElement('span');
+  x.className = 'badge-x';
+  x.textContent = '✕';
+  x.title = 'Remove';
+  x.onclick = () => { vocab = vocab.filter(v => v.japanese !== item.japanese); renderVocab(); };
+  div.appendChild(x);
+
+  return div;
+}
+
+function toggleStatus(jp) {
+  vocab = vocab.map(v => v.japanese === jp ? { ...v, status: v.status === 'known' ? 'learning' : 'known' } : v);
+}
+
+function addWord() {
+  const jp = document.getElementById('add-jp').value.trim();
+  const en = document.getElementById('add-en').value.trim();
+  const rd = document.getElementById('add-read').value.trim();
+  const st = document.getElementById('add-status').value;
+  const tp = document.getElementById('add-type').value;
+  const err = document.getElementById('add-err');
+  const ok = document.getElementById('add-ok');
+  err.style.display = 'none'; ok.style.display = 'none';
+  if (!jp || !en) { err.textContent = 'Japanese and English are required.'; err.style.display = 'block'; return; }
+  if (vocab.some(v => v.japanese === jp)) { err.textContent = 'Already in your list.'; err.style.display = 'block'; return; }
+  vocab.push({ japanese: jp, english: en, reading: rd, status: st, type: tp });
+  document.getElementById('add-jp').value = '';
+  document.getElementById('add-en').value = '';
+  document.getElementById('add-read').value = '';
+  ok.textContent = `✓ "${jp}" added!`;
+  ok.style.display = 'block';
+  setTimeout(() => { ok.style.display = 'none'; }, 3000);
+  renderVocab();
+}
+
+// ── CSV ────────────────────────────────────────────────────────────────────
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n').filter(Boolean);
+  const result = [];
+  for (const line of lines) {
+    const parts = line.split(',').map(p => p.trim().replace(/^"|"$/g, ''));
+    if (parts.length >= 2) {
+      result.push({ japanese: parts[0], english: parts[1], reading: parts[2]||'', status: (parts[3]||'known').toLowerCase(), type: (parts[4]||'vocab').toLowerCase() });
+    }
+  }
+  return result;
+}
+
+function handleCSVFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const parsed = parseCSV(ev.target.result);
+    const err = document.getElementById('csv-err');
+    if (!parsed.length) { err.textContent = 'No valid rows found.'; err.style.display = 'block'; return; }
+    vocab = parsed;
+    err.style.display = 'none';
+    renderVocab();
+  };
+  reader.readAsText(file);
+}
+function csvDragOver(e) { e.preventDefault(); document.getElementById('csv-drop').classList.add('over'); }
+function csvDragLeave() { document.getElementById('csv-drop').classList.remove('over'); }
+function csvDrop(e) {
+  e.preventDefault();
+  document.getElementById('csv-drop').classList.remove('over');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { const p = parseCSV(ev.target.result); if (p.length) { vocab = p; renderVocab(); } };
+  reader.readAsText(file);
+}
+
+// ── Dictionary ─────────────────────────────────────────────────────────────
+
+async function searchDict() {
+  const q = document.getElementById('dict-input').value.trim();
+  if (!q) return;
+  const btn = document.getElementById('dict-btn');
+  const res = document.getElementById('dict-results');
+  btn.textContent = '…'; btn.classList.remove('active');
+  res.innerHTML = '<div class="dict-loading"><div class="dict-loading-icon">🔍</div>Looking up…</div>';
+
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{
+          role: 'user',
+          content: `You are a Japanese dictionary. Look up: "${q}"
+
+Return ONLY a valid JSON array (no markdown, no backticks, no preamble) of up to 4 results:
+[{"japanese":"word","reading":"hiragana or romaji","english":"meaning","partOfSpeech":"noun/verb/adj/grammar/etc","type":"vocab or grammar","examples":[{"japanese":"example","english":"translation"}]}]
+
+If English, give Japanese. If Japanese, give English. Include 1-2 examples. Focus on N5-N4 level.`
+        }]
+      })
+    });
+    const data = await r.json();
+    const text = data.content?.map(c => c.text||'').join('') || '[]';
+    const clean = text.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(clean);
+    renderDictResults(Array.isArray(parsed) ? parsed : []);
+  } catch(e) {
+    res.innerHTML = '<div class="dict-empty">Error fetching results. Please try again.</div>';
+  }
+  btn.textContent = '🔍';
+  updateDictBtn();
+}
+
+function updateDictBtn() {
+  const q = document.getElementById('dict-input').value.trim();
+  document.getElementById('dict-btn').classList.toggle('active', q.length > 0);
+}
+document.getElementById('dict-input').addEventListener('input', updateDictBtn);
+
+function renderDictResults(results) {
+  const res = document.getElementById('dict-results');
+  if (!results.length) { res.innerHTML = '<div class="dict-empty">No results found. Try a different search.</div>'; return; }
+  res.innerHTML = '';
+  results.forEach(r => {
+    const inList = vocab.some(v => v.japanese === r.japanese);
+    const card = document.createElement('div');
+    card.className = 'dict-card';
+
+    const top = document.createElement('div');
+    top.className = 'dict-card-top';
+
+    const info = document.createElement('div');
+    info.style.flex = '1';
+    info.innerHTML = `<div class="dict-word">${r.japanese}${r.reading && r.reading !== r.japanese ? `<span class="dict-reading">(${r.reading})</span>` : ''}</div>
+      <div class="dict-meaning">${r.english}</div>
+      ${r.partOfSpeech ? `<span class="dict-pos">${r.partOfSpeech}</span>` : ''}`;
+
+    const btns = document.createElement('div');
+    if (inList) {
+      btns.className = 'dict-in-list';
+      btns.textContent = '✓ In list';
+    } else {
+      btns.className = 'dict-add-btns';
+      const bk = document.createElement('button');
+      bk.className = 'dict-add-btn known'; bk.textContent = '+ Known';
+      bk.onclick = () => { addFromDict(r, 'known'); bk.parentElement.outerHTML = '<span class="dict-in-list">✓ In list</span>'; renderVocab(); };
+      const bl = document.createElement('button');
+      bl.className = 'dict-add-btn learning'; bl.textContent = '+ Learning';
+      bl.onclick = () => { addFromDict(r, 'learning'); bl.parentElement.outerHTML = '<span class="dict-in-list">✓ In list</span>'; renderVocab(); };
+      btns.appendChild(bk); btns.appendChild(bl);
+    }
+
+    top.appendChild(info); top.appendChild(btns);
+    card.appendChild(top);
+
+    if (r.examples && r.examples.length) {
+      const toggle = document.createElement('button');
+      toggle.className = 'dict-ex-toggle';
+      toggle.textContent = '▼ show examples';
+      const exDiv = document.createElement('div');
+      exDiv.className = 'dict-examples';
+      r.examples.forEach(ex => {
+        exDiv.innerHTML += `<div class="dict-ex"><div class="dict-ex-jp">${ex.japanese}</div><div class="dict-ex-en">${ex.english}</div></div>`;
+      });
+      toggle.onclick = () => {
+        const open = exDiv.classList.toggle('open');
+        toggle.textContent = open ? '▲ hide examples' : '▼ show examples';
+      };
+      card.appendChild(toggle);
+      card.appendChild(exDiv);
+    }
+
+    res.appendChild(card);
+  });
+}
+
+function addFromDict(r, status) {
+  if (vocab.some(v => v.japanese === r.japanese)) return;
+  vocab.push({ japanese: r.japanese, english: r.english, reading: r.reading||'', status, type: r.type||'vocab' });
+  updateStatsPill();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+renderVocab();
+</script>
+</body>
+</html>
